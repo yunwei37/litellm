@@ -632,6 +632,26 @@ class MaskedHTTPStatusError(httpx.HTTPStatusError):
         self.status_code = original_error.response.status_code
 
 
+class _ClientOwnedStream(httpx.AsyncByteStream):
+    """An in-flight response outlives eviction of its cached HTTP handler."""
+    def __init__(self, stream, owner):
+        self._stream = stream
+        self._owner = owner
+
+    async def __aiter__(self):
+        try:
+            async for chunk in self._stream:
+                yield chunk
+        finally:
+            await self.aclose()
+
+    async def aclose(self):
+        try:
+            await self._stream.aclose()
+        finally:
+            self._owner = None
+
+
 class AsyncHTTPHandler:
     def __init__(
         self,
@@ -874,6 +894,8 @@ class AsyncHTTPHandler:
             if stream:
                 anchor_handler_to(response, self)
             response.raise_for_status()
+            if stream:
+                response.stream = _ClientOwnedStream(response.stream, self)
             return response
         except httpx.ConnectError:
             if self._keeps_callers_client:
