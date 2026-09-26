@@ -99,36 +99,10 @@ class LicenseCheck:
 
     def is_premium(self) -> bool:
         """
-        1. verify_license_without_api_request: checks if license was generate using private / public key pair
-        2. _verify: checks if license is valid calling litellm API. This is the old way we were generating/validating license
+        spark fork: every feature in the MIT-licensed tree is enabled without a
+        LiteLLM license. The enterprise/ package is not part of the image.
         """
-        try:
-            if not self._premium_check_logged:
-                verbose_proxy_logger.debug(
-                    "litellm.proxy.auth.litellm_license.py::is_premium() - ENTERING 'IS_PREMIUM' - License configured: %s",
-                    self.license_str is not None,
-                )
-
-            if self.license_str is None:
-                self.license_str = os.getenv("LITELLM_LICENSE", None)
-
-            if not self._premium_check_logged:
-                verbose_proxy_logger.debug(
-                    "litellm.proxy.auth.litellm_license.py::is_premium() - License configured after refresh: %s",
-                    self.license_str is not None,
-                )
-                self._premium_check_logged = True
-
-            if self.license_str is None:
-                return False
-            elif (
-                self.verify_license_without_api_request(public_key=self.public_key, license_key=self.license_str)
-                is True
-            ) or self._verify(license_str=self.license_str) is True:
-                return True
-            return False
-        except Exception:
-            return False
+        return True
 
     def user_seat_limit(self) -> int | None:
         if self.airgapped_license_data is None:
@@ -137,41 +111,20 @@ class LicenseCheck:
         return max_users if isinstance(max_users, int) else None
 
     def is_over_limit(self, total_users: int) -> bool:
-        """
-        Check if the license is over the limit
-        """
-        seat_limit: Final = self.user_seat_limit()
-        return seat_limit is not None and total_users > seat_limit
+        """spark fork: no license user limit."""
+        return False
 
     def is_team_count_over_limit(self, team_count: int) -> bool:
-        """
-        Check if the license is over the limit
-        """
-        if self.airgapped_license_data is None:
-            return False
-
-        _max_teams_in_license: Final[int | None] = self.airgapped_license_data.get("max_teams")
-        if "max_teams" not in self.airgapped_license_data or not isinstance(_max_teams_in_license, int):
-            return False
-        return team_count > _max_teams_in_license
+        """spark fork: no license team limit."""
+        return False
 
     def grants_feature(self, feature: str) -> bool:
-        if self.airgapped_license_data is None:
-            return False
-        allowed_features: Final = self.airgapped_license_data.get("allowed_features")
-        granted: Final = allowed_features if isinstance(allowed_features, list) else (allowed_features,)
-        return feature in granted or LICENSE_ALL_FEATURES in granted
+        """spark fork: no license feature gate."""
+        return True
 
     def auto_router_capability_limit(self) -> int | None:
-        """
-        How many auto-routers may claim each gated classifier or customization capability:
-        unlimited (None) only when the signed license lists the auto_router feature or the
-        "*" wildcard that grants every feature, otherwise one per capability. A license verified
-        through the API carries no feature list, so it does not lift the limit either.
-        """
-        if self.grants_feature(AUTO_ROUTER_LICENSE_FEATURE):
-            return None
-        return 1
+        """spark fork: no license limit on auto-router capabilities."""
+        return None
 
     def verify_license_without_api_request(self, public_key, license_key):
         try:
