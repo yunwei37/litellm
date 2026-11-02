@@ -479,21 +479,6 @@ class LiteLLMAnthropicMessagesAdapter:
 
     ### FOR [BETA] `/v1/messages` endpoint support
 
-    def _extract_signature_from_tool_call(self, tool_call: object) -> str | None:
-        """
-        Extract signature from a tool call's provider_specific_fields.
-        Only checks provider_specific_fields, not thinking blocks.
-        """
-        fields: Final = _optional_attr(tool_call, "provider_specific_fields")
-        if fields:
-            return _thought_signature(fields)
-
-        function_fields: Final = _optional_attr(_optional_attr(tool_call, "function"), "provider_specific_fields")
-        if function_fields:
-            return _thought_signature(function_fields)
-
-        return None
-
     def _extract_signature_from_tool_use_content(self, content: Mapping[str, object]) -> str | None:
         """
         Extract signature from a tool_use content block's provider_specific_fields.
@@ -1732,13 +1717,6 @@ class LiteLLMAnthropicMessagesAdapter:
             # Handle tool calls (in parallel to text content)
             if choice.message.tool_calls is not None and len(choice.message.tool_calls) > 0:
                 for tool_call in choice.message.tool_calls:
-                    # Extract signature from provider_specific_fields only
-                    signature = self._extract_signature_from_tool_call(tool_call)
-
-                    provider_specific_fields = {}
-                    if signature:
-                        provider_specific_fields["signature"] = signature
-
                     # Restore original tool name if it was truncated
                     truncated_name = tool_call.function.name or ""
                     original_name = (
@@ -1755,9 +1733,6 @@ class LiteLLMAnthropicMessagesAdapter:
                             context="Anthropic pass-through adapter",
                         ),
                     )
-                    # Add provider_specific_fields if signature is present
-                    if provider_specific_fields:
-                        tool_use_block.provider_specific_fields = provider_specific_fields
                     new_content.append(tool_use_block.model_dump(exclude_none=True))
 
         return new_content
@@ -1968,20 +1943,12 @@ class LiteLLMAnthropicMessagesAdapter:
             ):
                 raw_id = choice.delta.tool_calls[0].id or str(uuid.uuid4())
                 tool_name = choice.delta.tool_calls[0].function.name or ""
-                thought_sig: str | None = None
-                if THOUGHT_SIGNATURE_SEPARATOR in raw_id:
-                    parts = raw_id.split(THOUGHT_SIGNATURE_SEPARATOR, 1)
-                    thought_sig = parts[1] if len(parts) > 1 else None
                 tool_block: dict[str, object] = {
                     "type": "tool_use",
                     "id": _tool_use_id(raw_id),
                     "name": tool_name,
                     "input": {},
                 }
-                if thought_sig:
-                    tool_block["provider_specific_fields"] = {
-                        "signature": thought_sig,
-                    }
                 return "tool_use", cast("ContentBlockContentBlockDict", tool_block)
             elif (choice.delta.content is not None and len(choice.delta.content) > 0) or openai_chat_refusal_text(
                 choice.delta

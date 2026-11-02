@@ -736,9 +736,8 @@ class AnthropicResponseContentBlockToolUse(LiteLLMBaseModel):
     id: str
     name: str
     input: dict
-    provider_specific_fields: dict[str, object] | None = None
 
-    model_config = ConfigDict(extra="allow")  # Allow provider_specific_fields
+    model_config = ConfigDict(extra="allow")
 
 
 class AnthropicResponseContentBlockThinking(LiteLLMBaseModel):
